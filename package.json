@@ -1,0 +1,49 @@
+{
+  "name": "slmec",
+  "version": "0.1.0",
+  "description": "SLMEC - Simple Local Media Entertainment Center",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron . --no-sandbox",
+    "build:linux": "electron-builder --linux AppImage"
+  },
+  "author": "catastrophic-impact",
+  "license": "GPL-3.0-or-later",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "node-addon-api": "^8.9.2",
+    "node-api-headers": "^1.9.0"
+  },
+  "build": {
+    "appId": "org.slmec.app",
+    "productName": "SLMEC",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "AudioVideo",
+      "synopsis": "Simple Local Media Entertainment Center"
+    },
+    "artifactName": "SLMEC-${version}-${arch}.${ext}",
+    "extraResources": [
+      {
+        "from": "vendor",
+        "to": "vendor"
+      }
+    ],
+    "asar": true
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "pixi.js": "^8.23.0"
+  }
+}

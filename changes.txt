@@ -1,0 +1,40 @@
+# SLMEC changes
+- Project started: notes and ignore rules created.
+- Decisions: gamepad via browser API, bundled ffprobe/mpv, indexed library (5k-10k files).
+- Decisions: SQLite index (config/ beside AppImage), lazy ffprobe, editable extension list.
+- Shell v0.1: sidebar, 5 empty tabs, keyboard/gamepad nav, offline config/ setup; slmec-box created.
+- Tabs reorderable (drag / Ctrl+Up/Down, saved); generated SVG icons and per-tab backdrops.
+- Verified built-in SQLite works in Electron 45 (no native module).
+- Dark scrollbars. Portable mpv (network hooks removed) and ffmpeg/ffprobe added under vendor/ and tested headless.
+- Movies & Shows slice 1: add locations, scan into SQLite, folder-tree browser with gamepad/keyboard focus zones.
+- Movies & Shows slice 2: details page (random frame, ffprobe info), Play in bundled mpv window.
+- Movies & Shows slice 3: custom views (collections) with tab strip, add/remove from list and details page.
+- Cancel buttons on view dialogs; layout fixes; headless UI test harness (dev only).
+- Music tab step A: SLMP ported into src/music/, runs in its own view inside the app.
+- Music tab: compact modes removed, keyboard + gamepad navigation inside the player.
+- First AppImage build (213 MB, bundles mpv + ffmpeg), config next to it, network check passes (only IPv6 probe).
+- Dropped SQLite: live file explorer + JSON for locations/views (Movies and Emulation share one browser). Emulation tab: read-only browsing of the game folders with generated system tiles.
+- Emulation player: libretro cores in a full-window view, save states (4 slots), battery saves, F3 timing readout, scaling modes, in-game menu (Esc / hold Start+Select).
+- Atari Lynx and Nintendo 64 now play. Every system with more than one emulator lets you pick it on the game's details page (remembered per game and per system); 16 more emulators added.
+- DOOM tab: game tiles with generated art, map pack / mods / start map / skill pickers, and a bundled portable GZDoom that opens in its own window.
+- Controls tab: opens the bundled SC Controller program (Steam Controller / Steam Deck pads without Steam) and stops it again.
+- Notes: Games/GOG/Wine tab dropped (use Bottles).
+- DOOM: visible Back button and breadcrumb trail on game, picker and options screens.
+- Removed the placeholder Games tab.
+- Rebuilt AppImage (beta candidate): DOOM back button, Games tab removed; network check re-run.
+- Music: fixed screensavers (pixi.js was missing); mouse wheel changes volume.
+- Added config/slmec.log for crash diagnostics.
+- Movies and Emulation: folder lists no longer read file sizes (size shows on the details page), so slow or mounted drives cannot freeze the app (unconfirmed black-screen fix).
+- Fix for the black-screen crash on a PC with a broken /dev/shm (Chromium now uses /tmp).
+- Sidebar button to switch between windowed and fullscreen (remembered).
+- Diagnostics: slmec.log has system state and file names, chromium.log has Chromium's own errors.
+- Experiment for the AMD black-screen crash: hidden scrollbar on the file lists.
+- Confirmed: hidden list scrollbar fixes the AMD black-screen crash.
+- Emulation: each game's details page has a generated night-sky backdrop with that console's outline.
+- Logs restart on every launch instead of growing.
+- Emulation: pick a system for any folder (A / Y / right-click > Set system…); it covers the folders below and beats the folder name.
+- Long pick lists keep the selected item in view; their scrollbar is hidden too.
+- Movies: preview images are now saved next to the app (config/thumbs) and reused; frames are taken 5 min in and 10 min before the end (middle for short videos), skipping black frames.
+- Movies: a background scan at startup (and a Rescan previews button) makes missing preview images and removes those of deleted videos, with a progress box bottom right; an unmounted drive never wipes anything.
+- Movies: new tile view (V key, Select on a pad, or the Show tiles button) with a preview image per video; right-click a video > New preview image to replace it, or Rescan previews.
+- Repository: install.sh builds a portable AppImage into portable/ (box setup, checksummed downloads of ffmpeg/mpv/controls/cores, GZDoom built from source); added LICENSE (GPL-3.0-or-later), README and THIRD-PARTY.

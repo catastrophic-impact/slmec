@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; media-src 'self'">
+<title>SLMEC</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<nav id="sidebar" aria-label="Sections">
+  <div class="brand">SLMEC</div>
+  <ul id="tabs"></ul>
+  <button id="winbtn" class="winbtn" type="button"></button>
+  <div class="hint">↑ ↓ choose · Enter open<br>Drag or Ctrl+↑↓ to reorder<br>F11 window/fullscreen · Ctrl+Q quit</div>
+</nav>
+<main id="content"></main>
+<div id="scanbar" hidden><div id="scantext"></div><div class="track"><div id="scanfill"></div></div></div>
+<script src="icons.js"></script>
+<script src="browser.js"></script>
+<script src="systems-data.js"></script>
+<script src="systems.js"></script>
+<script src="emulation.js"></script>
+<script src="doom.js"></script>
+<script src="controls.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

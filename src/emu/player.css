@@ -1,0 +1,15 @@
+@font-face { font-family: 'Inter'; src: url('../fonts/Inter.ttf'); font-weight: 100 900; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; color: #e8eaf0; font-family: 'Inter', sans-serif; overflow: hidden; user-select: none; cursor: none; }
+#screen { position: fixed; image-rendering: auto; }
+#screen.pixel { image-rendering: pixelated; }
+#fps { position: fixed; top: 8px; left: 8px; padding: 6px 10px; background: rgba(0,0,0,.65); font: 12px/1.5 monospace; border-radius: 6px; white-space: pre; color: #7CFC9A; }
+#toast { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); padding: 10px 20px; background: rgba(13,15,20,.9); border: 1px solid #2a3040; border-radius: 10px; font-size: 16px; }
+#menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5,7,10,.7); cursor: default; }
+.card { width: 460px; background: #151922; border: 1px solid #2a3040; border-radius: 14px; padding: 24px 26px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.card h2 { margin: 0 0 16px; font-size: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mi { display: flex; justify-content: space-between; padding: 12px 14px; border-radius: 8px; border-left: 4px solid transparent; font-size: 17px; }
+.mi.sel { background: rgba(168,117,255,.22); border-left-color: #a875ff; }
+.mi .val { color: #8a90a0; }
+.mhint { margin-top: 14px; color: #8a90a0; font-size: 12px; text-align: center; }
+[hidden] { display: none !important; }
