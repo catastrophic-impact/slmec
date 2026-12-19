@@ -25,7 +25,10 @@ function createBrowser(cfg) {
   // Tile view (cfg.tiles): 'list' | 'tiles', remembered in localStorage (lives in config/electron, next to the app). Preview images are fetched lazily.
   const MODE_KEY = 'slmec.' + K + '.layout';
   let mode = cfg.tiles && localStorage.getItem(MODE_KEY) === 'tiles' ? 'tiles' : 'list';
-  const imgCache = new Map(), imgNone = new Set(), imgBusy = new Set(); let drawn = new Map(); // path -> data URL | no image | in flight | tile element
+  const imgCache = new Map(), imgNone = new Set(), imgBusy = new Set(); let drawn = new Map(); // key (file path | 'art:<id>') -> data URL | no image | in flight; drawn: path -> tile element
+  const folderArt = new Map(); // folder path -> {id, text} (Movies tile view)
+  let grid = null;         // image picker {el, ids, sel, resolve}
+  let tedit = null;        // folder text editor {el, inp, prev, cells, rows, r, cx, imgUrl, resolve}
   const GAP = 16, TARGET_W = 230;
   let modal = null;        // {el, ul, items, sel, resolve, input}
 
@@ -95,18 +98,19 @@ function createBrowser(cfg) {
   // ---- tile view: a virtualized grid, same selection model as the list ----
   async function wantImages() { // pump: up to 3 requests at once, only for tiles that are on screen right now
     for (const [p, tile] of drawn) {
+      const k = tile.key;
       if (imgBusy.size >= 3) return;
-      if (tile.kind !== 'file' || imgCache.has(p) || imgNone.has(p) || imgBusy.has(p)) continue;
-      imgBusy.add(p);
-      api.video.thumb(p).then((u) => {
-        imgBusy.delete(p);
-        if (u) { imgCache.set(p, u); if (imgCache.size > 160) imgCache.delete(imgCache.keys().next().value); } else imgNone.add(p);
-        const t = drawn.get(p); if (t) paintTile(t, p);
+      if (!tile.kind || imgCache.has(k) || imgNone.has(k) || imgBusy.has(k)) continue;
+      imgBusy.add(k);
+      (tile.kind === 'art' ? api.art.image(k.slice(4)) : api.video.thumb(p)).then((u) => {
+        imgBusy.delete(k);
+        if (u) { imgCache.set(k, u); if (imgCache.size > 160) imgCache.delete(imgCache.keys().next().value); } else imgNone.add(k);
+        const t = drawn.get(p); if (t && t.key === k) paintTile(t);
         wantImages();
-      }, () => { imgBusy.delete(p); imgNone.add(p); wantImages(); });
+      }, () => { imgBusy.delete(k); imgNone.add(k); wantImages(); });
     }
   }
-  function paintTile(t, p) { const u = imgCache.get(p); if (u) { t.pic.style.setProperty('background-image', `url(${u})`); t.pic.classList.add('has'); t.pic.textContent = ''; } }
+  function paintTile(t) { const u = imgCache.get(t.key); if (u) { t.pic.style.setProperty('background-image', `url(${u})`); t.pic.classList.add('has'); } }
   function drawTiles() {
     const g = geo(), nrows = Math.ceil(rows.length / g.cols);
     const r0 = Math.max(0, Math.floor((listEl.scrollTop - g.y0) / g.rh) - 1), r1 = Math.min(nrows, Math.ceil((listEl.scrollTop + listEl.clientHeight - g.y0) / g.rh) + 1);
@@ -118,6 +122,8 @@ function createBrowser(cfg) {
       d.style.setProperty('width', g.tw + 'px'); d.style.setProperty('height', g.th + 'px');
       const pic = document.createElement('div'); pic.className = 'tpic'; pic.style.setProperty('height', g.ih + 'px');
       pic.innerHTML = svgIco(r.isDir || r.loc ? FOLDER : cfg.fileIcon, 'tico');
+      const ent = r.isDir && !r.loc && !r.missing ? folderArt.get(r.path) : null; // a folder with a picked image (+ its text)
+      const tc = ent && ent.text ? PixelFont.canvas(ent.text) : null; if (tc) pic.append(tc);
       d.append(pic, text('div', 'tname', r.isDir || r.loc ? r.name : stripExt(r.name)));
       if (r.missing) d.append(text('div', 'tmeta', 'missing'));
       if (r.loc || r.inView) {
@@ -128,7 +134,8 @@ function createBrowser(cfg) {
       d.addEventListener('dblclick', () => activate());
       d.addEventListener('contextmenu', (e) => { e.preventDefault(); sel = i; draw(); rowAction(r); });
       spacer.append(d);
-      const t = { pic, kind: !r.isDir && !r.loc && !r.missing ? 'file' : 'other' }; drawn.set(r.path, t); paintTile(t, r.path);
+      const aid = ent ? ent.id : null;
+      const t = { pic, kind: aid ? 'art' : !r.isDir && !r.loc && !r.missing ? 'file' : '', key: aid ? 'art:' + aid : r.path }; drawn.set(r.path, t); paintTile(t);
     }
     wantImages();
   }
@@ -188,8 +195,9 @@ function createBrowser(cfg) {
   // A / Y / right-click on a row: straight to 'Add to view' unless the tab adds its own entries (Emulation: Set system)
   async function rowAction(r) {
     const extra = r && !r.missing && cfg.rowMenu ? cfg.rowMenu(r) : [];
-    if (!extra.length) return addToView(r);
-    const items = [...(r.loc ? [] : [{ label: 'Add to view…', run: () => addToView(r) }]), ...extra];
+    const art = r && !r.missing && !r.loc && r.isDir && cfg.tiles ? [{ label: 'Set folder image…', run: () => setFolderArt(r) }, ...(folderArt.has(r.path) ? [{ label: 'Edit folder text…', run: () => editFolderText(r) }] : [])] : [];
+    if (!extra.length && !art.length) return addToView(r);
+    const items = [...(r.loc ? [] : [{ label: 'Add to view…', run: () => addToView(r) }]), ...art, ...extra];
     const pick = await ask(stripExt(r.name), items.map((x) => x.label), false, 'Choose');
     if (!pick) return;
     const msg = await items[pick.index].run({ ask, say, setThumb });
@@ -221,6 +229,116 @@ function createBrowser(cfg) {
     const v = curView(); if (!v) return;
     if (!confirm(`Delete the view “${v.name}”?\n\nOnly the view is deleted; your files are not touched.`)) return;
     await api.views.delete(K, v.id); viewId = null; await refreshViews(); await switchView(null);
+  }
+
+  // ---- folder images: one scrollable window with every picture (your own first), then the text editor. 'No image' removes the image. ----
+  async function setFolderArt(r) {
+    const themes = await api.art.themes(), ids = [], names = [];
+    for (const t of themes) t.images.forEach((id, i) => { ids.push(id); names.push(t.group === 'mine' ? t.name : t.name + ' ' + (i + 1)); });
+    const id = await pickImage('Image for “' + r.name + '”', ids, names, ids.indexOf((folderArt.get(r.path) || {}).id));
+    if (!id) return '';
+    if (id === 'blank') { await api.art.set(r.path, null); folderArt.delete(r.path); return 'Folder image removed.'; }
+    const prev = folderArt.get(r.path), text = await editText(prev ? prev.text : r.name, id); // keep the old text when only the image changes
+    if (text == null) return '';
+    await api.art.set(r.path, id, text); folderArt.set(r.path, { id, text });
+    return 'Folder image set.' + (mode === 'tiles' ? '' : ' It shows in tile view.');
+  }
+  async function editFolderText(r) {
+    const e = folderArt.get(r.path); if (!e) return '';
+    const text = await editText(e.text, e.id); if (text == null) return '';
+    await api.art.set(r.path, e.id, text); folderArt.set(r.path, { id: e.id, text });
+    return 'Folder text saved.';
+  }
+  // Text on the picture: a text box (keyboard) + an on-screen letter picker (gamepad: D-pad, A = letter, X = delete, Y = space, Start = OK, B = cancel).
+  // Resolves the text ('' = no text) or null (cancelled). Live preview over the chosen picture.
+  function editText(initial, imageId) {
+    return new Promise((resolve) => {
+      const box = document.createElement('div'); box.className = 'modal';
+      const card = document.createElement('div'); card.className = 'mcard tcard'; card.append(text('h3', '', 'Text on the picture'));
+      const prev = document.createElement('div'); prev.className = 'tprev';
+      api.art.image(imageId).then((u) => { if (u) prev.style.setProperty('background-image', `url(${u})`); });
+      const inp = document.createElement('input'); inp.type = 'text'; inp.maxLength = 50; inp.spellcheck = false; inp.value = initial || ''; inp.placeholder = 'Leave empty for no text';
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-?'.split('');
+      const rows = []; for (let i = 0; i < chars.length; i += 10) rows.push(chars.slice(i, i + 10).map((c, j) => ({ x: j, w: 1, label: c, ch: c })));
+      rows.push([['Space', 'space'], ['Delete', 'del'], ['Clear', 'clear'], ['Cancel', 'cancel'], ['OK', 'ok']].map(([label, act], j) => ({ x: j * 2, w: 2, label, act })));
+      const keys = document.createElement('div'); keys.className = 'tkeys';
+      rows.forEach((row, ri) => row.forEach((c, ci) => {
+        const k = text('div', 'tkey' + (c.act ? ' act' : '') + (c.act === 'ok' ? ' ok' : ''), c.label); c.el = k;
+        k.addEventListener('mousedown', (e) => e.preventDefault()); // keep the text box focused
+        k.addEventListener('click', () => { tedit.r = ri; tedit.cx = c.x; teditPress(c); });
+        keys.append(k);
+      }));
+      card.append(prev, inp, keys, text('div', 'mhint', 'Type, or use the pad: D-pad + A = letter  ·  X = delete  ·  Y = space  ·  Start = OK  ·  B = cancel'));
+      box.append(card); el.append(box);
+      tedit = { el: box, inp, prev, rows, r: 0, cx: 0, resolve };
+      const redraw = () => {
+        const old = prev.querySelector('.ptext'); if (old) old.remove();
+        const c = PixelFont.canvas(inp.value); if (c) prev.append(c);
+        rows.forEach((row, ri) => row.forEach((c2) => c2.el.classList.toggle('sel', ri === tedit.r && tedit.cx >= c2.x && tedit.cx < c2.x + c2.w)));
+      };
+      tedit.redraw = redraw; inp.addEventListener('input', redraw);
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); closeTedit(inp.value.trim()); } else if (e.key === 'Escape') { e.preventDefault(); closeTedit(null); } });
+      redraw(); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+    });
+  }
+  function teditPress(c) {
+    const t = tedit, inp = t.inp;
+    if (c.ch) inp.value += c.ch; else if (c.act === 'space') inp.value += ' '; else if (c.act === 'del') inp.value = inp.value.slice(0, -1); else if (c.act === 'clear') inp.value = '';
+    else if (c.act === 'cancel') return closeTedit(null); else if (c.act === 'ok') return closeTedit(inp.value.trim());
+    inp.value = inp.value.slice(0, 50); inp.focus(); t.redraw();
+  }
+  function closeTedit(v) { const t = tedit; tedit = null; t.el.remove(); if (document.activeElement) document.activeElement.blur(); t.resolve(v); }
+  function teditKey(k) {
+    const t = tedit, row = t.rows[t.r], cur = row.find((c) => t.cx >= c.x && t.cx < c.x + c.w) || row[row.length - 1];
+    const vert = (d) => { const nr = Math.max(0, Math.min(t.rows.length - 1, t.r + d)); const tr = t.rows[nr]; const hit = tr.find((c) => t.cx >= c.x && t.cx < c.x + c.w) || tr[tr.length - 1]; t.r = nr; t.cx = hit.x; };
+    if (k === 'ArrowRight') { const i = row.indexOf(cur); t.cx = row[(i + 1) % row.length].x; }
+    else if (k === 'ArrowLeft') { const i = row.indexOf(cur); t.cx = row[(i + row.length - 1) % row.length].x; }
+    else if (k === 'ArrowDown') vert(1); else if (k === 'ArrowUp') vert(-1);
+    else if (k === 'Enter') return teditPress(cur);
+    else if (k === 'Remove' || k === 'Backspace') return teditPress({ act: 'del' });
+    else if (k === 'Add') return teditPress({ act: 'space' });
+    else if (k === 'Play') return closeTedit(t.inp.value.trim());
+    else if (k === 'Escape') return closeTedit(null);
+    t.redraw();
+  }
+  const GRID_COLS = 4;
+  // Resolves an image id, 'blank' (no image) or null (cancel). Pictures load only when scrolled into view.
+  function pickImage(title, ids, names, start) {
+    return new Promise((resolve) => {
+      const box = document.createElement('div'); box.className = 'modal';
+      const card = document.createElement('div'); card.className = 'mcard wide';
+      const cap = text('div', 'acap', ''); card.append(text('h3', '', title), cap);
+      const gridEl = document.createElement('div'); gridEl.className = 'agrid';
+      const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { const c = e.target; io.unobserve(c); api.art.image(c.dataset.id).then((u) => { if (u) c.style.setProperty('background-image', `url(${u})`); }); } }), { root: gridEl, rootMargin: '300px' });
+      const cells = ids.map((id, i) => {
+        const c = document.createElement('div'); c.className = 'acell'; c.dataset.id = id; c.addEventListener('click', () => { grid.sel = i; drawGrid(); }); c.addEventListener('dblclick', () => closeGrid(id));
+        gridEl.append(c); io.observe(c); return c;
+      });
+      const cancel = text('button', 'mcancel', 'Cancel'); cancel.addEventListener('click', () => closeGrid(null));
+      const none = text('button', 'mcancel', 'No image'); none.addEventListener('click', () => closeGrid('blank'));
+      const ok = text('button', 'primary mok', 'Use this image'); ok.addEventListener('click', () => closeGrid(ids[grid.sel]));
+      const brow = document.createElement('div'); brow.className = 'mbtns'; brow.append(cancel, none, ok);
+      card.append(gridEl, brow, text('div', 'mhint', 'Arrows = move and scroll   ·   Enter = Use this image   ·   X / Delete = No image   ·   Esc = Cancel')); box.append(card); el.append(box);
+      box.addEventListener('click', (e) => { if (e.target === box) closeGrid(null); });
+      grid = { el: box, cells, ids, names, cap, io, sel: Math.max(0, start || 0), resolve };
+      drawGrid();
+    });
+  }
+  function drawGrid() {
+    grid.cells.forEach((c, i) => { c.classList.toggle('sel', i === grid.sel); if (i === grid.sel) c.scrollIntoView({ block: 'nearest' }); });
+    grid.cap.textContent = grid.names[grid.sel] + '   (' + (grid.sel + 1) + ' of ' + grid.ids.length + ')';
+  }
+  function closeGrid(id) { const g = grid; grid = null; g.io.disconnect(); g.el.remove(); if (document.activeElement) document.activeElement.blur(); g.resolve(id); }
+  function gridKey(k) {
+    const n = grid.ids.length;
+    if (k === 'ArrowRight') grid.sel = Math.min(n - 1, grid.sel + 1);
+    else if (k === 'ArrowLeft') grid.sel = Math.max(0, grid.sel - 1);
+    else if (k === 'ArrowDown') grid.sel = Math.min(n - 1, grid.sel + GRID_COLS);
+    else if (k === 'ArrowUp') grid.sel = Math.max(0, grid.sel - GRID_COLS);
+    else if (k === 'Enter') return closeGrid(grid.ids[grid.sel]);
+    else if (k === 'Remove' || k === 'Delete') return closeGrid('blank');
+    else if (k === 'Escape' || k === 'Backspace') return closeGrid(null);
+    drawGrid();
   }
 
   // ---- small modal: choose a view or type a new name. Resolves {index} | {name} | null ----
@@ -321,6 +439,8 @@ function createBrowser(cfg) {
 
   // Returns true if the key was used; false lets the shell move focus back to the sidebar.
   function key(k) {
+    if (tedit) { teditKey(k); return true; }
+    if (grid) { gridKey(k); return true; }
     if (modal) {
       if (modal.input) return true; // typing: the text box handles its own keys
       if (k === 'ArrowDown') modal.sel = Math.min(modal.items.length - 1, modal.sel + 1);
@@ -357,7 +477,7 @@ function createBrowser(cfg) {
   }
 
   function mount(root) {
-    el = root; detailEl = null; detailFile = null; modal = null; token++;
+    el = root; detailEl = null; detailFile = null; modal = null; grid = null; tedit = null; token++;
     el.innerHTML = `<h1>${cfg.title}</h1>
       <div class="mlist">
         <div class="bar">
@@ -383,6 +503,7 @@ function createBrowser(cfg) {
     delBtn.addEventListener('click', deleteView);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') addPath(); if (e.key === 'Escape') input.blur(); });
     listEl.addEventListener('scroll', draw);
+    if (cfg.tiles) api.art.map().then((m) => { folderArt.clear(); for (const [f, e] of Object.entries(m)) folderArt.set(f, e); draw(); }).catch(() => {});
     refreshViews().then(() => load(true));
   }
   return { mount, key };

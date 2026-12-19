@@ -1,10 +1,11 @@
 // SLMEC - Simple Local Media Entertainment Center
 // SPDX-License-Identifier: GPL-3.0-or-later
-const { app, BrowserWindow, WebContentsView, ipcMain, Menu, session, dialog } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, Menu, session, dialog, nativeImage } = require('electron');
 const { Store } = require('./store');
 const { Explorer, VIDEO_EXTS, ROM_EXTS } = require('./explorer');
 const { makeTools } = require('./tools');
 const { Thumbs } = require('./thumbs');
+const { FolderArt } = require('./folderart');
 const { Scanner } = require('./scan');
 const music = require('./music/music-main');
 const emu = require('./emu/emu-main');
@@ -184,6 +185,17 @@ const thumbs = new Thumbs(configDir, tools);
 let player = null, scanner = null;
 // Only video files inside a configured Movies location may be probed or played.
 const known = (p) => explorer.isAllowedFile('movies', String(p));
+// Folder images (tile view): bundled pixel art + the user's own pictures in config/folder-art/; one pick per folder inside a Movies location.
+const folderArt = new FolderArt(configDir, path.join(__dirname, 'art', 'folders'));
+const isMovieFolder = (p) => { try { return !!explorer.rootOf('movies', String(p)) && fs.statSync(String(p)).isDirectory(); } catch { return false; } };
+ipcMain.handle('art:themes', () => folderArt.themes());
+ipcMain.handle('art:map', () => folderArt.get());
+ipcMain.handle('art:image', (_e, id) => {
+  const f = folderArt.file_(id); if (!f) return null;
+  if (folderArt.isUser(id)) { try { const im = nativeImage.createFromPath(f); if (!im.isEmpty()) return 'data:image/jpeg;base64,' + im.resize({ width: 480 }).toJPEG(85).toString('base64'); } catch { /* fall through */ } return null; }
+  return 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
+});
+ipcMain.handle('art:set', (_e, p, id, text) => { if (!isMovieFolder(p)) throw new Error('Unknown folder'); folderArt.set(String(p), id == null ? null : String(id), text); return true; });
 ipcMain.handle('video:info', async (_e, p) => {
   if (!known(p)) throw new Error('Unknown file');
   const st = fs.statSync(p); const mt = Math.floor(st.mtimeMs);

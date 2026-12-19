@@ -18,6 +18,12 @@ contextBridge.exposeInMainWorld('slmec', {
     add: (k, id, p) => ipcRenderer.invoke('views:add', k, id, p),
     remove: (k, id, p) => ipcRenderer.invoke('views:remove', k, id, p),
   },
+  art: {
+    themes: () => ipcRenderer.invoke('art:themes'),
+    map: () => ipcRenderer.invoke('art:map'),
+    image: (id) => ipcRenderer.invoke('art:image', id),
+    set: (p, id, text) => ipcRenderer.invoke('art:set', p, id, text),
+  },
   video: {
     info: (p) => ipcRenderer.invoke('video:info', p),
     frame: (p, d, force) => ipcRenderer.invoke('video:frame', p, d, force),
