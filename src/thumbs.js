@@ -14,6 +14,13 @@ function frameTime(duration, rnd = Math.random()) {
   return duration * (0.3 + rnd * 0.4);
 }
 
+// n random seconds, one per equal slice of the usable range (random but spread out, so no two are near-duplicates).
+function candidateTimes(duration, n = 10, rnd = Math.random) {
+  if (!(duration > 0)) return Array(n).fill(0);
+  const lo = duration >= START_MIN + END_MIN ? START_MIN : duration * 0.3, hi = duration >= START_MIN + END_MIN ? duration - END_MIN : duration * 0.7;
+  return Array.from({ length: n }, (_, i) => lo + (i + rnd()) * (hi - lo) / n);
+}
+
 function writeFileAtomic(file, data) { const tmp = file + '.tmp'; fs.writeFileSync(tmp, data); fs.renameSync(tmp, file); }
 
 class Thumbs {
@@ -64,11 +71,35 @@ class Thumbs {
       try { const fd = fs.openSync(p, 'r'); try { fs.readSync(fd, Buffer.alloc(1), 0, 1, 0); } finally { fs.closeSync(fd); } } catch { return null; }
       this.data.files[p] = { size: st.size, mtime, failed: true, img: old && old.img && !force ? old.img : undefined }; this.later(); return null;
     }
+    return this.store(p, st, best);
+  }
+  store(p, st, jpeg) {
     const img = crypto.createHash('sha1').update(p).digest('hex').slice(0, 20) + '.jpg';
-    writeFileAtomic(path.join(this.dir, img), best);
-    this.data.files[p] = { size: st.size, mtime, img }; this.later();
+    writeFileAtomic(path.join(this.dir, img), jpeg);
+    this.data.files[p] = { size: st.size, mtime: Math.floor(st.mtimeMs), img }; this.later();
     return path.join(this.dir, img);
   }
+  // n different random frames (JPEG buffers, not saved), black ones skipped (up to 2 re-tries at a new time in the same slice). 3 grabs at a time.
+  async candidates(p, duration, n = 10) {
+    const times = candidateTimes(duration, n), slice = duration > 0 ? (times[1] - times[0] || 1) : 1, out = new Array(n).fill(null);
+    let next = 0;
+    const worker = async () => {
+      for (let i = next++; i < n; i = next++) {
+        for (let k = 0; k < 3; k++) {
+          const t = k ? Math.max(0, times[i] + (Math.random() - 0.5) * slice) : times[i];
+          let jpeg; try { jpeg = await this.tools.frameAt(p, t); } catch { continue; }
+          if (!jpeg || !jpeg.length) continue;
+          if (!out[i]) out[i] = jpeg;
+          let luma = 255; try { luma = await this.tools.lumaOf(jpeg); } catch { /* keep it */ }
+          if (luma >= DARK) { out[i] = jpeg; break; }
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    return out.filter(Boolean);
+  }
+  // Save a chosen candidate as the video's image (replaces the old one).
+  choose(p, jpeg) { return this.store(p, fs.statSync(p), jpeg); }
 }
 
-module.exports = { Thumbs, frameTime, START_MIN, END_MIN };
+module.exports = { Thumbs, frameTime, candidateTimes, START_MIN, END_MIN };

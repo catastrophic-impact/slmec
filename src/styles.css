@@ -192,6 +192,11 @@ body.in-content .tile.sel { border-color: var(--tab); box-shadow: 0 0 0 2px colo
 
 .mcard.wide { width: 920px; }
 .agrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; max-height: 52vh; overflow-y: auto; scrollbar-width: none; padding: 4px; }
+.agrid.frames { grid-template-columns: repeat(5, 1fr); }
+.acell.wait { background-color: #1a2030; animation: apulse 1.2s ease-in-out infinite; }
+@keyframes apulse { 50% { opacity: .55; } }
+.agrid.frames .acell { image-rendering: auto; }
+.mbtns button:disabled { opacity: .4; cursor: not-allowed; }
 .agrid::-webkit-scrollbar { display: none; }
 .acell { aspect-ratio: 16 / 9; border-radius: 8px; background: #10131c center / cover no-repeat; border: 3px solid transparent; cursor: pointer; image-rendering: pixelated; }
 .acell.sel { border-color: var(--tab); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tab) 40%, transparent); }

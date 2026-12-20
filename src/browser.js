@@ -200,7 +200,7 @@ function createBrowser(cfg) {
     const items = [...(r.loc ? [] : [{ label: 'Add to view…', run: () => addToView(r) }]), ...art, ...extra];
     const pick = await ask(stripExt(r.name), items.map((x) => x.label), false, 'Choose');
     if (!pick) return;
-    const msg = await items[pick.index].run({ ask, say, setThumb });
+    const msg = await items[pick.index].run({ ask, say, setThumb, pickFrames });
     await load(true);
     if (typeof msg === 'string' && msg) say(msg);
   }
@@ -302,6 +302,56 @@ function createBrowser(cfg) {
     t.redraw();
   }
   const GRID_COLS = 4;
+  // New preview image: 10 random frames of one video in a 5x2 grid. Resolves the saved image (data URL) or null (cancelled / kept the old one).
+  // 'Get 10 more' replaces the grid with 10 new frames. While the frames are being made the buttons wait.
+  function pickFrames(title, file) {
+    return new Promise((resolve) => {
+      const box = document.createElement('div'); box.className = 'modal';
+      const card = document.createElement('div'); card.className = 'mcard wide';
+      const cap = text('div', 'acap', ''); card.append(text('h3', '', title), cap);
+      const gridEl = document.createElement('div'); gridEl.className = 'agrid frames';
+      const cells = Array.from({ length: 10 }, (_, i) => { const c = document.createElement('div'); c.className = 'acell'; c.addEventListener('click', () => { if (!grid.busy) { grid.sel = i; drawFrames(); } }); c.addEventListener('dblclick', () => frameKey('Enter')); gridEl.append(c); return c; });
+      const cancel = text('button', 'mcancel', 'Keep current'); cancel.addEventListener('click', () => frameKey('Escape'));
+      const more = text('button', 'mcancel', 'Get 10 more'); more.addEventListener('click', () => frameKey('Remove'));
+      const ok = text('button', 'primary mok', 'Use this image'); ok.addEventListener('click', () => frameKey('Enter'));
+      const brow = document.createElement('div'); brow.className = 'mbtns'; brow.append(cancel, more, ok);
+      card.append(gridEl, brow, text('div', 'mhint', 'Arrows = move   ·   Enter = Use this image   ·   X / Delete = Get 10 more   ·   Esc = Keep current')); box.append(card); el.append(box);
+      grid = { el: box, frames: true, cells, ids: cells, names: [], cap, io: { disconnect() {} }, sel: 0, resolve, busy: false, file, more, ok, got: 0, round: 0 };
+      fetchFrames();
+    });
+  }
+  async function fetchFrames() {
+    const g = grid, round = ++g.round; g.busy = true; g.got = 0; g.sel = 0;
+    g.cells.forEach((c) => { c.style.removeProperty('background-image'); c.classList.add('wait'); });
+    g.more.disabled = g.ok.disabled = true; drawFrames();
+    let urls = []; try { urls = await api.video.candidates(g.file); } catch { /* none */ }
+    if (grid !== g || g.round !== round) return; // closed meanwhile
+    g.urls = urls; g.got = urls.length; g.busy = false;
+    g.cells.forEach((c, i) => { c.classList.remove('wait'); if (urls[i]) c.style.setProperty('background-image', `url(${urls[i]})`); });
+    g.more.disabled = false; g.ok.disabled = !urls.length; drawFrames();
+  }
+  function drawFrames() {
+    const g = grid;
+    g.cells.forEach((c, i) => c.classList.toggle('sel', i === g.sel));
+    g.cap.textContent = g.busy ? 'Making 10 pictures from the video…' : g.got ? 'Picture ' + (g.sel + 1) + ' of ' + g.got : 'Could not make pictures for this video.';
+  }
+  function frameKey(k) {
+    const g = grid, n = g.got || 0;
+    if (k === 'Escape' || k === 'Backspace') { grid = null; g.el.remove(); if (document.activeElement) document.activeElement.blur(); return g.resolve(null); }
+    if (g.busy) return;
+    if (k === 'Remove' || k === 'Delete') return fetchFrames();
+    if (k === 'Enter') {
+      if (!n) return;
+      g.busy = true; drawFrames();
+      return api.video.choose(g.file, g.sel).then((u) => { if (grid !== g) return; grid = null; g.el.remove(); if (document.activeElement) document.activeElement.blur(); g.resolve(u || null); });
+    }
+    if (!n) return;
+    if (k === 'ArrowRight') g.sel = Math.min(n - 1, g.sel + 1);
+    else if (k === 'ArrowLeft') g.sel = Math.max(0, g.sel - 1);
+    else if (k === 'ArrowDown') g.sel = Math.min(n - 1, g.sel + 5);
+    else if (k === 'ArrowUp') g.sel = Math.max(0, g.sel - 5);
+    drawFrames();
+  }
   // Resolves an image id, 'blank' (no image) or null (cancel). Pictures load only when scrolled into view.
   function pickImage(title, ids, names, start) {
     return new Promise((resolve) => {
@@ -331,6 +381,7 @@ function createBrowser(cfg) {
   function closeGrid(id) { const g = grid; grid = null; g.io.disconnect(); g.el.remove(); if (document.activeElement) document.activeElement.blur(); g.resolve(id); }
   function gridKey(k) {
     const n = grid.ids.length;
+    if (grid.frames) return frameKey(k);
     if (k === 'ArrowRight') grid.sel = Math.min(n - 1, grid.sel + 1);
     else if (k === 'ArrowLeft') grid.sel = Math.max(0, grid.sel - 1);
     else if (k === 'ArrowDown') grid.sel = Math.min(n - 1, grid.sel + GRID_COLS);
@@ -533,10 +584,9 @@ const Movies = createBrowser({
   tiles: true,
   rowMenu(r) {
     const out = [];
-    if (!r.isDir && !r.loc) out.push({ label: 'New preview image', async run({ say, setThumb }) {
-      say('Making a new preview image…');
-      const u = await window.slmec.video.frame(r.path, 0, true);
-      if (!u) return 'Could not make a preview image for this video.';
+    if (!r.isDir && !r.loc) out.push({ label: 'New preview image…', async run({ setThumb, pickFrames }) {
+      const u = await pickFrames('New preview image for “' + stripExt(r.name) + '”', r.path);
+      if (!u) return '';
       setThumb(r.path, u); return 'New preview image saved.';
     } });
     out.push({ label: 'Rescan previews', async run() { return (await window.slmec.video.rescan()) ? 'Scanning previews, progress is shown at the bottom right.' : 'A scan is already running.'; } });

@@ -1,6 +1,6 @@
 {
   "name": "slmec",
-  "version": "0.2.0",
+  "version": "0.3.2",
   "description": "SLMEC - Simple Local Media Entertainment Center",
   "main": "src/main.js",
   "scripts": {

@@ -216,6 +216,20 @@ ipcMain.handle('video:frame', async (_e, p, duration, force) => {
   if (!known(p)) throw new Error('Unknown file');
   try { return asUrl(await thumbs.get(p, await durationOf(p, Number(duration) || 0), { force: force === true })); } catch { return null; }
 });
+// New preview image picker: 10 random frames (kept here until one is chosen), then the chosen one is saved.
+let cands = null;
+ipcMain.handle('video:candidates', async (_e, p) => {
+  if (!known(p)) throw new Error('Unknown file');
+  cands = null;
+  try {
+    const bufs = await thumbs.candidates(p, await durationOf(p, 0), 10); cands = { p, bufs };
+    return bufs.map((b) => 'data:image/jpeg;base64,' + b.toString('base64'));
+  } catch { return []; }
+});
+ipcMain.handle('video:choose', (_e, p, i) => {
+  if (!known(p) || !cands || cands.p !== p || !cands.bufs[i]) return null;
+  try { const b = cands.bufs[i]; thumbs.choose(p, b); cands = null; return 'data:image/jpeg;base64,' + b.toString('base64'); } catch { return null; }
+});
 // Tile view: the same image (made now if the scan has not reached it yet).
 ipcMain.handle('video:thumb', async (_e, p) => {
   if (!known(p)) throw new Error('Unknown file');

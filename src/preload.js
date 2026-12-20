@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('slmec', {
   video: {
     info: (p) => ipcRenderer.invoke('video:info', p),
     frame: (p, d, force) => ipcRenderer.invoke('video:frame', p, d, force),
+    candidates: (p) => ipcRenderer.invoke('video:candidates', p),
+    choose: (p, i) => ipcRenderer.invoke('video:choose', p, i),
     play: (p) => ipcRenderer.invoke('video:play', p),
     thumb: (p) => ipcRenderer.invoke('video:thumb', p),
     rescan: () => ipcRenderer.invoke('thumbs:rescan'),
