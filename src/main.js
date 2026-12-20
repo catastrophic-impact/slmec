@@ -109,8 +109,17 @@ function createWindow() {
   });
   win.once('ready-to-show', () => { if (windowed) win.maximize(); win.show(); });
   const fsChanged = (v) => { if (!win || win.isDestroyed()) return; win.webContents.send('window:fullscreen', v); if (settings.fullscreen !== v && !process.argv.includes('--windowed')) { settings.fullscreen = v; saveSettings(); } };
-  win.on('enter-full-screen', () => fsChanged(true));
-  win.on('leave-full-screen', () => fsChanged(false));
+  // The window manager resizes the window (taskbar hidden/shown) after the event; repaint + relayout so no black strip stays
+  const refresh = (tag) => {
+    for (const ms of [0, 150, 500, 1200]) setTimeout(() => {
+      if (!win || win.isDestroyed()) return;
+      if (ms === 0 || ms === 1200) log('fs-refresh', tag, ms, win.getBounds(), win.getContentSize());
+      win.webContents.invalidate();
+      if (musicView) { if (musicView.getVisible()) musicView.setBounds(musicBounds()); musicView.webContents.invalidate(); }
+    }, ms);
+  };
+  win.on('enter-full-screen', () => { fsChanged(true); refresh('enter'); });
+  win.on('leave-full-screen', () => { fsChanged(false); refresh('leave'); });
   win.webContents.on('did-finish-load', () => { try { log('gpu', app.getGPUFeatureStatus()); } catch {} app.getGPUInfo('basic').then((i) => log('gpuinfo', i && i.gpuDevice ? i.gpuDevice.map((g) => ({ v: g.vendorId, d: g.deviceId, drv: g.driverVendor })) : i)).catch(() => {}); });
   win.on('unresponsive', () => log('window unresponsive'));
   win.on('responsive', () => log('window responsive again'));

@@ -44,3 +44,4 @@
 - Movies: 10 more folder picture themes for TV and family shows (Living Room, Office, Suburban Street, Tree House, Garage Workshop, Portals, Park Bench, Diner, Family Dinner, Cartoon Kingdom): 86 themes, 344 pictures.
 - Folder pictures reviewed: removed the Foreign (Hello/Hola/Ciao) theme and everything rainbow-like (Kids rainbow, Dance Party rainbow floor, Time Travel rainbow rings); remade Kids (playground), Dance Party, Time Travel, Drama (stage), Jungle, Strong (two fighters trading punches), Cartoons (comic panels); Living Room and Family Dinner (no people) redrawn clearer; the Drama stage is empty except a rose.
 - Version 0.3.2 (TV Shows colour-bar TV restored, user liked it).
+- Fix black strip left after switching window/fullscreen (forced repaint + relayout)
